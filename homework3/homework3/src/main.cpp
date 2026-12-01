@@ -7,15 +7,15 @@ using namespace std;
 
 int main(){
     Polynomial<int> a, b;
-    cout << "Enter a (number of terms, then coefficient and exponent pairs): ";
+    cout << "輸入多項式a的項數，再來輸入係數/指數 ";
     if(!(cin >> a)){
-        cerr << "Invalid input for a.\n";
+        cerr << "輸入錯誤\n";
         return 1;
     }
 
-    cout << "Enter b (same format): ";
+    cout << "輸入多項式b的項數，再來輸入係數/指數 ";
     if(!(cin >> b)){
-        cerr << "Invalid input for b.\n";
+        cerr << "輸入錯誤\n";
         return 1;
     }
 
@@ -28,12 +28,12 @@ int main(){
     char operation = '\0';
 
     while(true){
-        cout << "\n1. Add (+)\n"
-             << "2. Subtract (-)\n"
-             << "3. Multiply (*)\n"
-             << "4. Evaluate at x\n"
-             << "0. Exit\n"
-             << "Choice: ";
+        cout << "\n1. 相加 (+)\n"
+             << "2. 相減 (-)\n"
+             << "3. 相乘 (*)\n"
+             << "4. 帶入 x\n"
+             << "0. 退出\n"
+             << "輸入： ";
 
         string choice;
         if(!(cin >> choice) || choice == "0"){
@@ -41,7 +41,7 @@ int main(){
         }
 
         if(choice == "4"){
-            cout << "Enter x: ";
+            cout << "請輸入 x: ";
             float x;
             if(!(cin >> x)){
                 if(cin.eof()){
@@ -49,14 +49,14 @@ int main(){
                 }
                 cin.clear();
                 cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                cout << "Invalid x. Enter a number.\n";
+                cout << "輸入錯誤。請輸入數字。\n";
                 continue;
             }
 
             cout << "a(" << x << ") = " << a.Evaluate(x) << '\n';
             cout << "b(" << x << ") = " << b.Evaluate(x) << '\n';
             if(operation != '\0'){
-                cout << "Last result at x = " << x << ": " << result.Evaluate(x) << '\n';
+                cout << "x = " << x << ": " << result.Evaluate(x) << '\n';
             }
             continue;
         }
@@ -74,7 +74,7 @@ int main(){
             operation = '*';
         }
         else{
-            cout << "Invalid choice. Enter 0, 1, 2, 3, or 4.\n";
+            cout << "無效輸入，請輸入 0, 1, 2, 3, 或 4\n";
             continue;
         }
 
