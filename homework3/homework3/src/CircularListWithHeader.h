@@ -1,7 +1,10 @@
 #ifndef CIRCULAR_LIST_WITH_HEADER_H
 #define CIRCULAR_LIST_WITH_HEADER_H
 
-#include <Chain.h>
+#include "Chain.h"
+#include <utility>
+
+using namespace std;
 
 template <class T>
 class CircularListWithHeader{
@@ -15,6 +18,16 @@ public:
     Iterator end(){
         return Iterator(head);
     }
+
+    using ConstIterator = ChainIterator<T, true>;
+
+    ConstIterator begin() const{
+        return ConstIterator(head->link);
+    }
+
+    ConstIterator end() const{
+        return ConstIterator(head);
+    }
     
     CircularListWithHeader(){
         head = new ChainNode<T>(T{}, nullptr);
@@ -22,7 +35,26 @@ public:
         last = head;
     }
 
-    void  InsertBack(const T& e){
+    CircularListWithHeader(const CircularListWithHeader& other)
+        : CircularListWithHeader(){
+        const ChainNode<T>* current = other.head->link;
+
+        while(current != other.head){
+            InsertBack(current->data);
+            current = current->link;
+        }
+    }
+
+    CircularListWithHeader& operator=(const CircularListWithHeader& other){
+        if(this != &other){
+            CircularListWithHeader temp(other);
+            swap(head, temp.head);
+            swap(last, temp.last);
+        }
+        return *this;
+    }
+
+    void InsertBack(const T& e){
         ChainNode<T>* newNode = new ChainNode<T>(e, head);
         last->link = newNode;
         last = newNode;
@@ -42,4 +74,4 @@ private:
     ChainNode<T>* last;
 };
 
-#endif CIRCULAR_LIST_WITH_HEADER_H
+#endif

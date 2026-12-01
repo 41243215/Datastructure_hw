@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "HW3: Debug main.cpp",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/homework3/homework3/src/main.exe",
+      "cwd": "${workspaceFolder}/homework3/homework3/src",
+      "MIMode": "gdb",
+      "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+      "externalConsole": false,
+      "preLaunchTask": "HW3: Build main.cpp"
+    }
+  ]
+}

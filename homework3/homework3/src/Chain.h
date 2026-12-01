@@ -1,15 +1,19 @@
 #ifndef CHAIN_H
 #define CHAIN_H
 #include <utility>
+#include <type_traits>
+
+using namespace std;
 
 template <class T> class Chain;
-template <class T> class ChainIterator;
+template <class T, bool readOnly = false> class ChainIterator;
 template <class T> class CircularListWithHeader;
 
 template <class T>
 class ChainNode{
     friend class Chain<T>;
     friend class ChainIterator<T>;
+    friend class ChainIterator<T, true>;
     friend class CircularListWithHeader<T>;
 
 private:
@@ -20,18 +24,19 @@ private:
         : data(e), link(next){}
 };
 
-template <class T>
+template <class T, bool readOnly>
 class ChainIterator{
+    using Value = conditional_t<readOnly, const T, T>;
 public:
     ChainIterator(ChainNode<T>* startNode = nullptr){
         current = startNode;
     }
 
-    T& operator*() const{
+    Value& operator*() const{
         return current->data;
     }
 
-    T* operator->() const{
+    Value* operator->() const{
         return &current->data;
     }
 
@@ -40,7 +45,7 @@ public:
         return *this;
     }
 
-    ChainIterator& operator++(int){
+    ChainIterator operator++(int){
         ChainIterator old = *this;
         current = current->link;
         return old;
@@ -104,7 +109,7 @@ public:
     Chain& operator=(const Chain& other){
         if(this != &other){
             Chain temp(other);
-            std::swap(first, temp.first);
+            swap(first, temp.first);
         }
         return *this;
     }
