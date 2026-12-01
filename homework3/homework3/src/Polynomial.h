@@ -4,7 +4,6 @@
 #include "CircularListWithHeader.h"
 #include <iostream>
 #include <cmath>
-#include <type_traits>
 
 using namespace std;
 
@@ -69,40 +68,45 @@ public:
     }
 
     ostream& PrintExpression(ostream& os) const{
+        auto ai = poly.begin();
+        if(ai == poly.end()){
+            os << 0;
+            return os;
+        }
+
         bool first = true;
+        for(; ai != poly.end(); ++ai){
+            T coefficient = ai->coef;
+            int exponent = ai->exp;
 
-        for(auto ai = poly.begin(); ai != poly.end(); ++ai){
-            const T coefficient = ai->coef;
-            const int exponent = ai->exp;
-            const bool negative = coefficient < 0;
-
-            if(negative){
-                os << (first ? "-" : " - ");
+            if(first){
+                if(coefficient < 0){
+                    os << "-";
+                }
             }
-            else if(!first){
-                os << " + ";
+            else{
+                if(coefficient > 0){
+                    os << " + ";
+                }
+                else{
+                    os << " - ";
+                }
             }
 
-            // Use an unsigned magnitude for integers so the smallest signed value can be printed.
-            using Magnitude = conditional_t<is_integral_v<T>, unsigned long long, T>;
-            const Magnitude value = static_cast<Magnitude>(coefficient);
-            const Magnitude magnitude = negative ? Magnitude{0} - value : value;
-
-            if(exponent == 0 || magnitude != 1){
-                os << magnitude;
+            if(coefficient < 0){
+                coefficient = -coefficient;
+            }
+            if(exponent == 0 || coefficient != 1){
+                os << coefficient;
             }
             if(exponent > 0){
-                os << 'x';
+                os << "x";
                 if(exponent > 1){
-                    os << '^' << exponent;
+                    os << "^" << exponent;
                 }
             }
 
             first = false;
-        }
-
-        if(first){
-            os << '0';
         }
         return os;
     }
