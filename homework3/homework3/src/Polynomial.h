@@ -20,6 +20,7 @@ public:
     Polynomial() = default;
     Polynomial& operator=(const Polynomial& p) = default;
     ~Polynomial() = default;
+    Polynomial(const Polynomial& a) = default;
 
     friend istream& operator>>(istream& is, Polynomial& x){
         int n;
