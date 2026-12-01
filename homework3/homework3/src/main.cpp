@@ -1,5 +1,4 @@
 #include <iostream>
-#include <limits>
 #include <string>
 #include "Polynomial.h"
 
@@ -48,7 +47,8 @@ int main(){
                     break;
                 }
                 cin.clear();
-                cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                string invalidInput;
+                getline(cin, invalidInput);
                 cout << "輸入錯誤。請輸入數字。\n";
                 continue;
             }

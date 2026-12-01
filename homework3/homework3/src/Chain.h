@@ -1,19 +1,19 @@
 #ifndef CHAIN_H
 #define CHAIN_H
-#include <utility>
-#include <type_traits>
+#include <algorithm>
 
 using namespace std;
 
 template <class T> class Chain;
-template <class T, bool readOnly = false> class ChainIterator;
+template <class T> class ChainIterator;
+template <class T> class ConstChainIterator;
 template <class T> class CircularListWithHeader;
 
 template <class T>
 class ChainNode{
     friend class Chain<T>;
     friend class ChainIterator<T>;
-    friend class ChainIterator<T, true>;
+    friend class ConstChainIterator<T>;
     friend class CircularListWithHeader<T>;
 
 private:
@@ -24,19 +24,18 @@ private:
         : data(e), link(next){}
 };
 
-template <class T, bool readOnly>
+template <class T>
 class ChainIterator{
-    using Value = conditional_t<readOnly, const T, T>;
 public:
     ChainIterator(ChainNode<T>* startNode = nullptr){
         current = startNode;
     }
 
-    Value& operator*() const{
+    T& operator*() const{
         return current->data;
     }
 
-    Value* operator->() const{
+    T* operator->() const{
         return &current->data;
     }
 
@@ -65,6 +64,45 @@ private:
 };
 
 
+
+template <class T>
+class ConstChainIterator{
+public:
+    ConstChainIterator(const ChainNode<T>* startNode = nullptr){
+        current = startNode;
+    }
+
+    const T& operator*() const{
+        return current->data;
+    }
+
+    const T* operator->() const{
+        return &current->data;
+    }
+
+    ConstChainIterator& operator++(){
+        current = current->link;
+        return *this;
+    }
+
+    ConstChainIterator operator++(int){
+        ConstChainIterator old = *this;
+        current = current->link;
+        return old;
+    }
+
+    bool operator==(const ConstChainIterator& right) const{
+        return current == right.current;
+    }
+
+    bool operator!=(const ConstChainIterator& right) const{
+        return !(*this == right);
+    }
+
+
+private:
+    const ChainNode<T>* current;
+};
 
 template <class T>
 class Chain{
