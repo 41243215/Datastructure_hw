@@ -6,13 +6,13 @@ using namespace std;
 
 int main(){
     Polynomial<int> a, b;
-    cout << "輸入多項式a的項數，再來輸入係數/指數 ";
+    cout << "輸入多項式a的項數，再來輸入係數/指數： ";
     if(!(cin >> a)){
         cerr << "輸入錯誤\n";
         return 1;
     }
 
-    cout << "輸入多項式b的項數，再來輸入係數/指數 ";
+    cout << "輸入多項式b的項數，再來輸入係數/指數： ";
     if(!(cin >> b)){
         cerr << "輸入錯誤\n";
         return 1;
