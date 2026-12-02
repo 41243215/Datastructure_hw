@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <chrono>
 #include "Polynomial.h"
 
 using namespace std;
@@ -61,26 +62,48 @@ int main(){
             continue;
         }
 
+        int repeat = 2000;
         if(choice == "1"){
-            result = a + b;
             operation = '+';
         }
         else if(choice == "2"){
-            result = a - b;
             operation = '-';
         }
         else if(choice == "3"){
-            result = a * b;
             operation = '*';
+            repeat = 100;
         }
         else{
             cout << "無效輸入，請輸入 0, 1, 2, 3, 或 4\n";
             continue;
         }
 
+        auto start = chrono::steady_clock::now();
+        if(operation == '+'){
+            for(int i = 0; i < repeat; i++){
+                result = a + b;
+            }
+        }
+        else if(operation == '-'){
+            for(int i = 0; i < repeat; i++){
+                result = a - b;
+            }
+        }
+        else{
+            for(int i = 0; i < repeat; i++){
+                result = a * b;
+            }
+        }
+        auto end = chrono::steady_clock::now();
+
+        chrono::duration<double, micro> elapsed = end - start;
+        double average = elapsed.count() / repeat;
+
         cout << '(';
         a.PrintExpression(cout) << ") " << operation << " (";
         b.PrintExpression(cout) << ") = ";
         result.PrintExpression(cout) << '\n';
+        cout << "重複執行：" << repeat << " 次\n";
+        cout << "平均耗時：" << average << " 微秒\n";
     }
 }

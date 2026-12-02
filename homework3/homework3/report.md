@@ -53,6 +53,8 @@
 
 每做完一次操作就回到選單。選項無效或求值時輸入非數字，程式會提示再試一次。
 
+選擇加、減或乘時，程式會在算式後顯示重複執行的次數和平均耗時。
+
 ## 程式實作
 
 | 檔案 | 用途 |
@@ -60,7 +62,7 @@
 | `src/Chain.h` | 實作節點、一般串列、一般迭代器和唯讀迭代器 |
 | `src/CircularListWithHeader.h` | 實作環狀串列、尾端插入、深拷貝、指定與釋放節點 |
 | `src/Polynomial.h` | 定義 `Term`、`Polynomial`、運算與兩種輸出方式 |
-| `src/main.cpp` | 讀取兩個多項式，處理選單和結果顯示 |
+| `src/main.cpp` | 讀取兩個多項式，處理選單、結果顯示與效能計時 |
 
 `ChainNode` 用 `friend` 讓串列和迭代器能存取私有的 `data` 和 `link`。多項式的輸入、輸出運算子也宣告為 `friend`，才能使用成員 `poly`。用迭代器走訪時，只要移到下一個節點，就能依序讀取每一項。
 
@@ -551,6 +553,7 @@ private:
 ```cpp
 #include <iostream>
 #include <string>
+#include <chrono>
 #include "Polynomial.h"
 
 using namespace std;
@@ -612,27 +615,49 @@ int main(){
             continue;
         }
 
+        int repeat = 2000;
         if(choice == "1"){
-            result = a + b;
             operation = '+';
         }
         else if(choice == "2"){
-            result = a - b;
             operation = '-';
         }
         else if(choice == "3"){
-            result = a * b;
             operation = '*';
+            repeat = 100;
         }
         else{
             cout << "無效輸入，請輸入 0, 1, 2, 3, 或 4\n";
             continue;
         }
 
+        auto start = chrono::steady_clock::now();
+        if(operation == '+'){
+            for(int i = 0; i < repeat; i++){
+                result = a + b;
+            }
+        }
+        else if(operation == '-'){
+            for(int i = 0; i < repeat; i++){
+                result = a - b;
+            }
+        }
+        else{
+            for(int i = 0; i < repeat; i++){
+                result = a * b;
+            }
+        }
+        auto end = chrono::steady_clock::now();
+
+        chrono::duration<double, micro> elapsed = end - start;
+        double average = elapsed.count() / repeat;
+
         cout << '(';
         a.PrintExpression(cout) << ") " << operation << " (";
         b.PrintExpression(cout) << ") = ";
         result.PrintExpression(cout) << '\n';
+        cout << "重複執行：" << repeat << " 次\n";
+        cout << "平均耗時：" << average << " 微秒\n";
     }
 }
 ```
@@ -672,8 +697,6 @@ int main(){
 
 ### 測試案例
 
-使用 Windows、MSYS2 的 g++ 16.1.0 和 C++17 編譯本次四個檔案。以下測試由 Codex 在暫存資料夾實際執行。主程式測試同時核對關鍵輸出和結束狀態。類別介面另用暫存測試程式直接呼叫。
-
 | 測試案例 | 操作或輸入 | 預期結果 | 實際結果 |
 | --- | --- | --- | --- |
 | 加減乘與求值 | `2 1 1 1 0`、`2 1 1 -1 0`，選 `1`、`2`、`3`、`4`，代入 `2` | 和為 `2x`，差為 `2`，積為 `x^2 - 1`，積代入後為 `3` | 印出 `2x`、`2`、`x^2 - 1` 和 `x = 2: 3` |
@@ -698,14 +721,12 @@ int main(){
 
 ### 編譯與執行指令
 
-將四個原始碼檔案放在同一個資料夾。實際測試時將它們複製到暫存資料夾，並在該處執行以下指令。在專案的 `src` 資料夾也可以用同樣的指令。
+在 homework3/src 資料夾中執行以下指令：
 
 ```powershell
-g++ -std=c++17 -Wall -Wextra main.cpp -o main.exe
+g++ -std=c++23 -Wall -Wextra main.cpp -o main.exe
 .\main.exe
 ```
-
-類別介面的額外檢查以 PowerShell 把暫存的 C++ 測試程式傳給編譯器，使用的參數是 `g++ -std=c++17 -Wall -Wextra -I . -x c++ - -o check.exe`，再執行 `.\check.exe`。
 
 範例輸入如下。前兩行是 $x+1$ 和 $x-1$，接著依序選加、減、乘、求值，代入 `2` 後選 `0` 退出。
 
@@ -720,7 +741,7 @@ g++ -std=c++17 -Wall -Wextra main.cpp -o main.exe
 0
 ```
 
-以下是這組輸入實際擷取的完整輸出。測試以管線送入資料，畫面只有程式的提示和結果。
+以下是這組輸入實際擷取的完整輸出。測試以管線送入資料，畫面顯示程式的提示和結果。耗時是這次範例的顯示值，每次執行可能不同。
 
 ```text
 輸入多項式a的項數，再來輸入係數/指數： 輸入多項式b的項數，再來輸入係數/指數： a = x + 1
@@ -732,6 +753,8 @@ b = x - 1
 4. 帶入 x
 0. 退出
 輸入： (x + 1) + (x - 1) = 2x
+重複執行：2000 次
+平均耗時：0.1653 微秒
 
 1. 相加 (+)
 2. 相減 (-)
@@ -739,6 +762,8 @@ b = x - 1
 4. 帶入 x
 0. 退出
 輸入： (x + 1) - (x - 1) = 2
+重複執行：2000 次
+平均耗時：0.1648 微秒
 
 1. 相加 (+)
 2. 相減 (-)
@@ -746,6 +771,8 @@ b = x - 1
 4. 帶入 x
 0. 退出
 輸入： (x + 1) * (x - 1) = x^2 - 1
+重複執行：100 次
+平均耗時：0.863 微秒
 
 1. 相加 (+)
 2. 相減 (-)
@@ -766,7 +793,26 @@ x = 2: 3
 
 ### 效能量測
 
-本次未另做實際耗時量測。效能部分以上面的時間與空間複雜度分析為準。
+這次沿用 HW2 的計時方式。在選單選擇加、減或乘之後，先用 `chrono::steady_clock::now()` 記錄開始時間，同一組多項式重複運算，再把總時間換成微秒並除以重複次數。加法和減法各重複 2000 次，乘法重複 100 次。原本輸入的兩個多項式在每次運算都一樣，最後只印出一次算式和平均耗時。
+
+計時範圍包含運算、把新結果指定給 `result`，以及指定後清理原本的結果。輸入資料、印算式和代入求值在計時範圍以外。
+
+量測環境是 Windows（組建 10.0.26300.0）、Intel Core i9-12900H 和 MSYS2 g++ 16.1.0。量測時在 `src` 內用以下設定編譯並執行。
+
+```powershell
+g++ -std=c++23 -O2 -Wall -Wextra main.cpp -o main.exe
+.\main.exe
+```
+
+每組的左右多項式各有 $n$ 項，指數都從 $n-1$ 排到 $0$。對於指數 $e$，左邊係數用 $1+(e\bmod 3)$，右邊係數用 $1+(e\bmod 2)$。每組重新執行程式 5 次，每次輸入同一組資料並依序選 `1`、`2`、`3`、`0`。表中的數字是這 5 次輸出的平均，每一欄的單位都是微秒／次。
+
+| 左右各自項數 $n$ | 加法平均耗時 | 減法平均耗時 | 乘法平均耗時 |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.559 | 0.364 | 14.884 |
+| 20 | 1.221 | 0.827 | 59.603 |
+| 40 | 2.463 | 1.604 | 210.837 |
+
+這三組資料中，項數增加時，加法和減法的時間都跟著變長。乘法還要一輪一輪合併同類項，時間增加得更明顯。表中的耗時會隨機器和當時執行狀況改變。
 
 ## 申論及開發報告
 
