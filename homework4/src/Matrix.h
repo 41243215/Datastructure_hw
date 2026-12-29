@@ -57,6 +57,11 @@ public:
     Matrix Transpose() const;
 
 private:
+    static constexpr int MaxInt = ~0U >> 1;
+    static constexpr int MinInt = -MaxInt - 1;
+    static constexpr long long MaxSum = ~0ULL >> 1;
+    static constexpr long long MinSum = -MaxSum - 1;
+
     MatrixNode *headnode = nullptr;
     inline static MatrixNode *av = nullptr;
 
@@ -132,8 +137,7 @@ public:
     void Append(int row, int col, long long value){
         if(value == 0)
             return;
-        if(value < -2147483648LL || value > 2147483647LL ||
-           root->triple.value == 2147483647)
+        if(value < MinInt || value > MaxInt || root->triple.value == MaxInt)
             throw "超出 int 範圍";
 
         while(currentRow < row){
@@ -197,7 +201,7 @@ inline istream& operator>>(istream& is, Matrix& matrix){
         is.setstate(ios::failbit);
         return is;
     }
-    
+
     first >> ws;
     if(!first.eof() && (!(first >> count) || count < 0 ||
                         count > 1LL * rows * cols || (first >> extra))){
@@ -312,9 +316,8 @@ inline Matrix Matrix::operator*(const Matrix& b) const{
                     y = y->down;
                 else{
                     long long product = 1LL * x->triple.value * y->triple.value;
-                    constexpr long long limit = 9223372036854775807LL;
-                    if((product > 0 && sum > limit - product) ||
-                       (product < 0 && sum < -limit - 1 - product))
+                    if((product > 0 && sum > MaxSum - product) ||
+                       (product < 0 && sum < MinSum - product))
                         throw "乘積累加超出 long long 範圍";
                     sum += product;
                     x = x->right;

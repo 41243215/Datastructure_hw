@@ -6,12 +6,24 @@
 
 using namespace std;
 
+bool ReadMatrixFile(const char* path, Matrix& matrix){
+    ifstream file(path);
+    if(!(file >> matrix))
+        return false;
+
+    if(!file.eof())
+        file >> ws;
+    return file.eof() && !file.bad();
+}
+
 int main(int argc, char* argv[]){
+    constexpr int DefaultRepeats = 2000;
+    constexpr int MultiplyRepeats = 100;
+    constexpr auto TimeLimit = chrono::milliseconds(250);
     Matrix a, b, result;
 
     if(argc == 3){
-        ifstream fileA(argv[1]), fileB(argv[2]);
-        if(!(fileA >> a) || !(fileB >> b)){
+        if(!ReadMatrixFile(argv[1], a) || !ReadMatrixFile(argv[2], b)){
             cerr << "矩陣檔案開啟或輸入錯誤\n";
             return 1;
         }
@@ -51,7 +63,7 @@ int main(int argc, char* argv[]){
 
         string labels[] = {"A + B", "A - B", "A * B", "A^T", "B^T"};
         int op = choice[0] - '0';
-        int repeat = (op == 3) ? 100 : 2000;
+        int repeat = (op == 3) ? MultiplyRepeats : DefaultRepeats;
         try{
             auto start = chrono::steady_clock::now();
             for(int i = 0; i < repeat; i++){
@@ -66,7 +78,7 @@ int main(int argc, char* argv[]){
                 else
                     result = b.Transpose();
 
-                if(chrono::steady_clock::now() - start >= chrono::milliseconds(250)){
+                if(chrono::steady_clock::now() - start >= TimeLimit){
                     repeat = i + 1;
                     break;
                 }

@@ -47,32 +47,34 @@ Exercise 6 describes a second representation with one list in row order and anot
 ```text
 D = (5,4)
 right   S → a → b → c → d → e → f → S
-down    S → a → b → d → c → f → e → S
+down    S → a → b → d → f → c → e → S
 ```
 
 ### Solution strategy
 
-1. **Build the lists.** `Matrix(int rows, int cols)` creates the main header and `max(rows, cols)` row and column headers. `Builder` keeps `last` at the end of the current row and `tail[j]` at the end of column j. Each insertion links the node into both lists and immediately closes each list at its own header.
+1. **Build the lists.** `Matrix(int rows, int cols)` creates the main header and `max(rows, cols)` row and column headers. `Builder` keeps `last` at the end of the current row and `tail[j]` at the end of column $j$. Each insertion links the node into both lists and immediately closes each list at its own header.
 2. **Read and write.** `operator>>` checks the coordinates, order, and value of each line before adding the entry to a temporary matrix. It swaps the main headers only after a successful read. A failed read leaves the original matrix intact. `operator<<` writes the dimensions and walks each row in order.
 3. **Copy and assign.** The copy constructor creates separate headers and appends each entry to the new matrix. `operator=` checks for self-assignment, copies the source, and swaps the main headers. When the temporary matrix goes out of scope, its destructor recycles the old nodes.
 4. **Recycle and reuse.** The destructor returns the main header and then each complete row to the shared available-space list `av`. `GetNode()` takes a node from that list and resets its contents and links. It calls `new` only when the list is empty. At program exit, `Cleanup` calls `delete` on the remaining nodes.
-5. **Add and subtract.** `Combine()` scans corresponding rows together. It processes the smaller column index first. At equal indices, it combines the two values and skips a zero result. Subtraction also negates entries found only in B.
-6. **Multiply.** For $C_{ij}$, follow `right` along row i of A and `down` along column j of B. Compare the column index in A with the row index in B. Advance the smaller index. When they match, add the product to the running sum and advance both pointers.
+5. **Add and subtract.** `Combine()` scans corresponding rows together. It processes the smaller column index first. At equal indices, it combines the two values and skips a zero result. Subtraction also negates entries found only in $B$.
+6. **Multiply.** For $C_{ij}$, follow `right` along row $i$ of $A$ and `down` along column $j$ of $B$. Compare the column index in $A$ with the row index in $B$. Advance the smaller index. When they match, add the product to the running sum and advance both pointers.
 7. **Transpose.** Visit the columns of the original matrix in order, each from top to bottom. Changing `(row, col, value)` to `(col, row, value)` then produces the new entries in row order.
 
 ### Input and controls
 
-Enter `rows cols` on the first line, followed by one `row col value` triple per line. Rows must be in ascending order, with strictly increasing column indices within each row. Dimensions may be zero. Values can be positive or negative. Explicit zeros, duplicate coordinates, and out-of-range indices are invalid.
+Enter `rows cols` on the first line, followed by one `row col value` triple per line. Rows must be in non-decreasing order, with strictly increasing column indices within each row. Dimensions may be zero. Values can be positive or negative. Explicit zeros, duplicate coordinates, and out-of-range indices are invalid.
 
-- For file input, use one file per matrix. The file may end immediately after the final triple.
+- Each input file must contain exactly one matrix. After the declared number of entries or the terminating blank line, `ReadMatrixFile()` accepts only whitespace. A file may end immediately after its last entry.
 - For keyboard input, enter a blank line after each matrix. An all-zero matrix needs only the dimensions and a blank line.
 - The textbook format `rows cols terms` also works. Enter exactly `terms` triples without a blank-line delimiter. For example, `2 3 0` represents an all-zero $2 \times 3$ matrix.
 
+`operator<<` writes `rows cols` followed by the nonzero entries. A single matrix can be read back at the end of the file. To write two matrices to the same stream, use `ss << a << '\n' << b;` and then `ss >> ra >> rb;`. The extra newline creates a blank line between matrices. Without it, the reader treats the second header as another triple.
+
 | Choice | Operation | Dimension requirement |
 | --- | --- | --- |
-| `1`, `2` | A + B, A − B | The two matrices must have equal dimensions |
-| `3` | A × B | The column count of A must equal the row count of B |
-| `4`, `5` | Transpose A or B, respectively | Any rectangular matrix |
+| `1`, `2` | $A+B$, $A-B$ | The two matrices must have equal dimensions |
+| `3` | $A\times B$ | The column count of $A$ must equal the row count of $B$ |
+| `4`, `5` | Transpose $A$ or $B$, respectively | Any rectangular matrix |
 | `0` | Exit | None |
 
 An invalid choice, incompatible dimensions, or an out-of-range arithmetic result produces a message and returns to the menu. Failure to read either initial matrix ends the program with exit code 1.
@@ -87,6 +89,8 @@ An invalid choice, incompatible dimensions, or an out-of-range arithmetic result
 I used Programs 4.29–4.31 on pages 219, 221, and 222 of `Fundamentals of Data Structures in C++` for the node structure and destructor. The textbook temporarily uses `next` for column tails. I used a separate `tail` array so that `next` always connects the headers. If input fails partway through a matrix, its destructor can still reach and recycle every row.
 
 Assignment changes the left operand, so `operator=` has no trailing `const`. It takes a `const Matrix&` and returns a `Matrix&` to support chained assignment. The merge strategy, copy-and-swap assignment, and menu timing follow Homework 3.
+
+`MaxInt` and `MinInt` bound each stored value. `MaxSum` and `MinSum` bound the running sum in multiplication. For example, `~0U` sets every bit of an unsigned integer to 1. Shifting it right by one gives the largest signed `int`. The minimum is `-MaxInt - 1`. Starting with `~0ULL` gives the bounds for `long long`.
 
 The source code and the captured console output below retain the original Chinese messages so they can be compared directly with the submitted files.
 
@@ -152,6 +156,11 @@ public:
     Matrix Transpose() const;
 
 private:
+    static constexpr int MaxInt = ~0U >> 1;
+    static constexpr int MinInt = -MaxInt - 1;
+    static constexpr long long MaxSum = ~0ULL >> 1;
+    static constexpr long long MinSum = -MaxSum - 1;
+
     MatrixNode *headnode = nullptr;
     inline static MatrixNode *av = nullptr;
 
@@ -227,8 +236,7 @@ public:
     void Append(int row, int col, long long value){
         if(value == 0)
             return;
-        if(value < -2147483648LL || value > 2147483647LL ||
-           root->triple.value == 2147483647)
+        if(value < MinInt || value > MaxInt || root->triple.value == MaxInt)
             throw "超出 int 範圍";
 
         while(currentRow < row){
@@ -292,7 +300,7 @@ inline istream& operator>>(istream& is, Matrix& matrix){
         is.setstate(ios::failbit);
         return is;
     }
-    
+
     first >> ws;
     if(!first.eof() && (!(first >> count) || count < 0 ||
                         count > 1LL * rows * cols || (first >> extra))){
@@ -407,9 +415,8 @@ inline Matrix Matrix::operator*(const Matrix& b) const{
                     y = y->down;
                 else{
                     long long product = 1LL * x->triple.value * y->triple.value;
-                    constexpr long long limit = 9223372036854775807LL;
-                    if((product > 0 && sum > limit - product) ||
-                       (product < 0 && sum < -limit - 1 - product))
+                    if((product > 0 && sum > MaxSum - product) ||
+                       (product < 0 && sum < MinSum - product))
                         throw "乘積累加超出 long long 範圍";
                     sum += product;
                     x = x->right;
@@ -448,12 +455,24 @@ inline Matrix Matrix::Transpose() const{
 
 using namespace std;
 
+bool ReadMatrixFile(const char* path, Matrix& matrix){
+    ifstream file(path);
+    if(!(file >> matrix))
+        return false;
+
+    if(!file.eof())
+        file >> ws;
+    return file.eof() && !file.bad();
+}
+
 int main(int argc, char* argv[]){
+    constexpr int DefaultRepeats = 2000;
+    constexpr int MultiplyRepeats = 100;
+    constexpr auto TimeLimit = chrono::milliseconds(250);
     Matrix a, b, result;
 
     if(argc == 3){
-        ifstream fileA(argv[1]), fileB(argv[2]);
-        if(!(fileA >> a) || !(fileB >> b)){
+        if(!ReadMatrixFile(argv[1], a) || !ReadMatrixFile(argv[2], b)){
             cerr << "矩陣檔案開啟或輸入錯誤\n";
             return 1;
         }
@@ -493,7 +512,7 @@ int main(int argc, char* argv[]){
 
         string labels[] = {"A + B", "A - B", "A * B", "A^T", "B^T"};
         int op = choice[0] - '0';
-        int repeat = (op == 3) ? 100 : 2000;
+        int repeat = (op == 3) ? MultiplyRepeats : DefaultRepeats;
         try{
             auto start = chrono::steady_clock::now();
             for(int i = 0; i < repeat; i++){
@@ -508,7 +527,7 @@ int main(int argc, char* argv[]){
                 else
                     result = b.Transpose();
 
-                if(chrono::steady_clock::now() - start >= chrono::milliseconds(250)){
+                if(chrono::steady_clock::now() - start >= TimeLimit){
                     repeat = i + 1;
                     break;
                 }
@@ -530,12 +549,14 @@ int main(int argc, char* argv[]){
 
 ## Performance Analysis
 
-Let A have $m$ rows, $n$ columns, and $a$ nonzero entries. Set $p=\max(m,n)$. Let $b$ be the nonzero count of B, whose dimensions for multiplication are $n \times k$. Let $z$ count the nonzero entries in the result and $q$ count the old destination headers excluding the main header. Space includes the new result and temporary arrays. The table omits the fixed cost of the main header and treats each numeric operation and field read or write as constant time.
+Let $A$ have $m$ rows, $n$ columns and $a$ nonzero entries. Set $p=\max(m,n)$. Matrix $B$ has $b$ nonzero entries and dimensions $n\times k$ for multiplication. Let $z$ be the number of nonzero entries in the result, $q$ the number of headers in the old destination excluding its main header, and $f$ the number of nodes on the available-space list at program exit.
+
+The table assumes $m,n,k\ge 1$ and counts the result and temporary arrays. Reading, writing or computing with one number takes constant time. Constructing, copying or destroying a $0\times 0$ matrix takes $O(1)$ time. Replacing an existing matrix with an empty one still costs $O(1+q)$ to recycle its headers. A matrix with only one zero dimension, such as $0\times n$, still has $n$ headers when $n>0$.
 
 | Operation | Time | Extra space | Reason |
 | --- | --- | --- | --- |
 | Default construction, `GetNode()`, `Reset()` | $O(1)$ | $O(1)$ | Handle one node |
-| Construct a matrix of given dimensions | $O(p)$ | $O(p)$ | Create p headers |
+| Construct a matrix of given dimensions | $O(p)$ | $O(p)$ | Create $p$ headers |
 | `operator>>` | $O(p+a+q)$ | $O(p+a)$ | Build in order and recycle the previous contents on success |
 | `operator<<` | $O(m+a)$ | $O(1)$ | Visit each row using a fixed number of pointers |
 | Copy constructor | $O(p+a)$ | $O(p+a)$ | Allocate separate headers and entries |
@@ -544,13 +565,13 @@ Let A have $m$ rows, $n$ columns, and $a$ nonzero entries. Set $p=\max(m,n)$. Le
 | `operator+`, `operator-` | $O(p+a+b)$ | $O(p+z)$ | Merge in order, with $z\leq a+b$ |
 | `operator*` | $O(m+k+ka+mb)$ | $O(m+k+z)$ | Match indices in nonempty rows against the columns |
 | `Transpose()` | $O(p+a)$ | $O(p+a)$ | Read by column and build the new rows in order |
-| `Cleanup` at exit | $O(f)$ | $O(1)$ | Release the f nodes remaining on the available-space list |
+| `Cleanup` at exit | $O(f)$ | $O(1)$ | Release the $f$ nodes remaining on the available-space list |
 
 ### Addition, subtraction, and multiplication
 
 Each comparison in addition or subtraction advances at least one pointer. When one side finishes, the algorithm visits the remaining entries on the other side once. The total number of data nodes visited is at most $a+b$. Header creation and empty rows also contribute to the running time.
 
-To compute $C_{ij}$, the two pointers visit at most $r_i+c_j$ entries, where $r_i$ counts the entries in row $i$ of A and $c_j$ counts those in column $j$ of B. Each entry of A can be visited up to $k$ times and each entry of B up to $m$ times. The program skips empty rows of A. Since each nonempty row contains at least one entry, A has at most $a$ nonempty rows. Checking all $k$ column headers of B for each of these rows takes at most $ka$ checks. Including the time to create the result headers gives $O(m+k+ka+mb)$. For dense inputs, the running time is $O(mnk)$.
+To compute $C_{ij}$, the two pointers visit at most $r_i+c_j$ entries, where $r_i$ counts the entries in row $i$ of $A$ and $c_j$ counts those in column $j$ of $B$. Each entry of $A$ can be visited up to $k$ times and each entry of $B$ up to $m$ times. The program skips empty rows of $A$. Since each nonempty row contains at least one entry, $A$ has at most $a$ nonempty rows. Checking all $k$ column headers of $B$ for each of these rows takes at most $ka$ checks. Including the time to create the result headers gives $O(m+k+ka+mb)$. For dense inputs, the running time is $O(mnk)$.
 
 ### Comparing the two representations
 
@@ -569,7 +590,7 @@ Each `(r,c,v)` below denotes a nonzero entry. The program prints only the dimens
 | Case | Input or operation | Expected result | Observed result |
 | --- | --- | --- | --- |
 | Cancellation in addition | Choice `1` in the example below | Both diagonal entries cancel | Only `(0,1,3)` and `(1,0,4)` remain |
-| Entry only in B | Choice `2` | Negate `(1,0,4)` from B | Its value is `-4` and the result has four entries |
+| Entry only in $B$ | Choice `2` | Negate `(1,0,4)` from $B$ | Its value is `-4` and the result has four entries |
 | Accumulating products | Choice `3` | Top-left entry $2(-2)+3(4)=8$ | The four values are `8,3,-4,-1` in order |
 | Rectangular transpose | Transpose Figure 4.25 | $4 \times 5$ with empty row 1 | `(0,0,2) (0,1,4) (0,3,8) (2,4,6) (3,1,3) (3,3,1)` |
 | Zero dot product | Row `[1,-1]` times column `[3,3]` | The products cancel | Only `1 1` printed |
@@ -579,11 +600,13 @@ Each `(r,c,v)` below denotes a nonzero entry. The program prints only the dimens
 | Invalid input | Negative sizes, bad coordinates, zeros, duplicates, wrong order, missing fields and entries | Fail without changing the old value | All 24 cases passed |
 | Dimension mismatch | Add, subtract, and multiply a $2 \times 3$ matrix and a $3 \times 2$ matrix | Reject addition and subtraction, allow multiplication | Two messages, then `(0,0,5) (1,1,-6)` |
 | File and menu errors | Missing file, then a separate run with an invalid choice and a retry | Exit on file error and allow menu retry | File error returned 1 and menu retry succeeded |
+| Extra file data | `1 1 0` followed by `0 0 9`, or `bad` after a terminating blank line | Reject either file | Both cases returned 1 for either input file |
+| Trailing whitespace | Spaces and tabs after the last entry, or no final newline | Accept both endings | Both matrices loaded and the menu opened |
 | Integer limits | `2147483647 + 1` and the sum of two $(-2^{31})^2$ products | Stop the out-of-range operation | Detected the `int` and `long long` limits respectively |
 
-I used the example below to check whether transposing a matrix twice gives back the original. I selected `4` to transpose A, restarted the program, and entered the same A. For B, I entered the transpose from the first run. Choosing `5` produced `(0,0,2)`, `(0,1,3)`, and `(1,1,-1)` in order, exactly matching the original A.
+I used the example below to check whether transposing a matrix twice gives back the original. I selected `4` to transpose $A$, restarted the program, and entered the same $A$. For $B$, I entered the transpose from the first run. Choosing `5` produced `(0,0,2)`, `(0,1,3)`, and `(1,1,-1)` in order, exactly matching the original $A$.
 
-With the original A and B from the example, I selected `1, 3, 1, 0` in order. The first sum had two nonzero entries and the product had four. Adding again gave just `(0,1,3)` and `(1,0,4)`, the same two entries as before. This checks whether any old entries remain when the same `result` object goes from four entries back to two.
+With the original $A$ and $B$ from the example, I selected `1, 3, 1, 0` in order. The first sum had two nonzero entries and the product had four. Adding again gave just `(0,1,3)` and `(1,0,4)`, the same two entries as before. This checks whether any old entries remain when the same `result` object goes from four entries back to two.
 
 ### Build and run
 
@@ -647,7 +670,7 @@ B =
 0 1 3
 1 0 4
 重複執行：2000 次
-平均耗時：0.1019 微秒
+平均耗時：0.1094 微秒
 
 1. A + B
 2. A - B
@@ -662,7 +685,7 @@ B =
 1 0 -4
 1 1 -2
 重複執行：2000 次
-平均耗時：0.1081 微秒
+平均耗時：0.1215 微秒
 
 1. A + B
 2. A - B
@@ -677,7 +700,7 @@ B =
 1 0 -4
 1 1 -1
 重複執行：100 次
-平均耗時：0.117 微秒
+平均耗時：0.127 微秒
 
 1. A + B
 2. A - B
@@ -691,7 +714,7 @@ B =
 1 0 3
 1 1 -1
 重複執行：2000 次
-平均耗時：0.1053 微秒
+平均耗時：0.11145 微秒
 
 1. A + B
 2. A - B
@@ -705,7 +728,7 @@ B =
 0 1 4
 1 1 1
 重複執行：2000 次
-平均耗時：0.1013 微秒
+平均耗時：0.1117 微秒
 
 1. A + B
 2. A - B
@@ -727,24 +750,24 @@ g++ -std=c++23 -O2 -Wall -Wextra main.cpp -o main.exe
 
 As in Homework 3, the timer uses `chrono::steady_clock`. Addition, subtraction, and transpose repeat up to 2,000 times each. Multiplication repeats up to 100 times. After each operation the program checks the elapsed time. Once the total reaches 250 milliseconds it stops repeating and uses the actual count for the average. Timing includes arithmetic, result assignment, recycling the previous nodes, and checking elapsed time. It excludes input and display.
 
-Both inputs are $n\times n$ with two entries per row. Row i of A has 2 in column i and 1 in column $(i+1)\bmod n$. B has −2 on the diagonal and 3 in column $(i+2)\bmod n$. Each row is entered in ascending column order. For each size I ran the program five times with choices `1, 2, 3, 4, 0`. All runs reached their full repetition counts. The table gives the mean of the five runs in microseconds per operation.
+Both inputs are $n\times n$ with two entries per row. Row $i$ of $A$ has 2 in column $i$ and 1 in column $(i+1)\bmod n$. $B$ has −2 on the diagonal and 3 in column $(i+2)\bmod n$. Each row is entered in ascending column order. For each size I ran the program five times with choices `1, 2, 3, 4, 0`. All runs reached their full repetition counts. The table gives the mean of the five runs in microseconds per operation.
 
-| n | Entries per input | Addition | Subtraction | Multiplication | Transpose A |
+| $n$ | Entries per input | Addition | Subtraction | Multiplication | Transpose $A$ |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 20 | 0.364 | 0.367 | 0.696 | 0.279 |
-| 20 | 40 | 0.554 | 0.611 | 1.762 | 0.485 |
-| 40 | 80 | 1.192 | 1.558 | 5.822 | 1.162 |
-| 80 | 160 | 3.139 | 3.566 | 18.246 | 3.080 |
+| 10 | 20 | 0.276 | 0.319 | 0.665 | 0.269 |
+| 20 | 40 | 0.585 | 0.722 | 2.156 | 0.551 |
+| 40 | 80 | 1.139 | 1.315 | 5.869 | 1.075 |
+| 80 | 160 | 2.476 | 3.166 | 16.957 | 2.423 |
 
-As the side length grew from 10 to 80, the nonzero count in each input grew from 20 to 160. Addition cancels the entire diagonal, leaving $2n$ entries. Subtraction retains $3n$. Multiplication checks every column of B for each nonempty row, even with only two entries per row. Its time grew more quickly than the time for transposition. These results apply to this input pattern and test environment.
+As the side length grew from 10 to 80, the nonzero count in each input grew from 20 to 160. Addition cancels the entire diagonal, leaving $2n$ entries. Subtraction retains $3n$. Multiplication checks every column of $B$ for each nonempty row, even with only two entries per row. Its time grew more quickly than the time for transposition. These results apply to this input pattern and test environment.
 
 ## Discussion and Development Report
 
 In Homework 3, one direction was enough to merge polynomial terms in exponent order. A matrix also needs column access. In Figure 4.25, moving right from `(1,0,4)` reaches 3 in the same row. Moving down from that same node reaches 8 in its column. When adding a node, I have to set both links so that these two traversals agree.
 
-The detail that matters most in multiplication is the index. Suppose a row of A is `[2,0,3]` and a column of B is `[4,6,0]`. Their stored values are 2 and 3 on one side and 4 and 6 on the other. Pairing the second stored entries would add an incorrect $3\times6$. The 3 is at index 2 and the 6 is at index 1. Only index 0 matches, so the answer is 8.
+The detail that matters most in multiplication is the index. Suppose a row of $A$ is `[2,0,3]` and a column of $B$ is `[4,6,0]`. Their stored values are 2 and 3 on one side and 4 and 6 on the other. Pairing the second stored entries would add an incorrect $3\times6$. The 3 is at index 2 and the 6 is at index 1. Only index 0 matches, so the answer is 8.
 
-The original header loop used `for(int i; ... )` without an initial value for i. It could skip the first headers. The revised constructor links `next` as it creates the headers. A separate array tracks column tails for `down`. Empty rows and columns both start and end at their own headers.
+The original header loop used `for(int i; ... )` without an initial value for `i`. Reading this uninitialized variable caused undefined behavior. The revised constructor links `next` as it creates the headers. A separate array tracks column tails for `down`. Empty rows and columns both start and end at their own headers.
 
 This assignment also adds the available-space list that Homework 3 did not use. Consider `H0 → 5 → 8 → H0`. Save the pointer to 5, connect the right link of `H0` to the old `av`, and set `av` to 5. The list becomes `5 → 8 → H0 → old av`. Every entry already belongs to a row. Recycling through the columns as well would return each data node twice. This explains why the destructor only needs to splice the rows.
 
