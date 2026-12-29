@@ -88,7 +88,7 @@ I used Programs 4.29–4.31 on pages 219, 221, and 222 of `Fundamentals of Data 
 
 Assignment changes the left operand, so `operator=` has no trailing `const`. It takes a `const Matrix&` and returns a `Matrix&` to support chained assignment. The merge strategy, copy-and-swap assignment, and menu timing follow Homework 3.
 
-The source code and the captured console output below retain the original Chinese comments and messages so they can be compared directly with the submitted files.
+The source code and the captured console output below retain the original Chinese messages so they can be compared directly with the submitted files.
 
 ### Matrix.h
 
@@ -183,7 +183,6 @@ private:
     Matrix Combine(const Matrix& b, int sign) const;
 };
 
-// 總表頭 H 存維度與非零項數，空矩陣的 H 指回自己。
 inline Matrix::Matrix(){
     headnode = GetNode(false);
 }
@@ -203,7 +202,6 @@ inline Matrix::Matrix(int rows, int cols) : Matrix(){
     }
 }
 
-// 只用於依序建立新矩陣。next 始終連接表頭，另用陣列記住各直行尾端。
 class Matrix::Builder{
 private:
     MatrixNode *root, *rowHead, *last;
@@ -244,7 +242,6 @@ public:
         last->right = node;
         last = node;
 
-        // 原本的尾端指回直行表頭，新節點接手這個連結。
         node->down = tail[col]->down;
         tail[col]->down = node;
         tail[col] = node;
@@ -295,7 +292,7 @@ inline istream& operator>>(istream& is, Matrix& matrix){
         is.setstate(ios::failbit);
         return is;
     }
-    // 題目只給維度，課本另給項數。兩種格式都能讀入。
+    
     first >> ws;
     if(!first.eof() && (!(first >> count) || count < 0 ||
                         count > 1LL * rows * cols || (first >> extra))){
@@ -511,7 +508,6 @@ int main(int argc, char* argv[]){
                 else
                     result = b.Transpose();
 
-                // 大矩陣耗時較久，不必為計時一直重做。
                 if(chrono::steady_clock::now() - start >= chrono::milliseconds(250)){
                     repeat = i + 1;
                     break;
@@ -554,13 +550,15 @@ Let A have $m$ rows, $n$ columns, and $a$ nonzero entries. Set $p=\max(m,n)$. Le
 
 Each comparison in addition or subtraction advances at least one pointer. When one side finishes, the algorithm visits the remaining entries on the other side once. The total number of data nodes visited is at most $a+b$. Header creation and empty rows also contribute to the running time.
 
-For multiplication, let $r_i$ be the number of entries in row i of A and $c_j$ the number in column j of B. One dot product visits at most $r_i+c_j$ entries. Each entry of A can participate in up to k scans, and each entry of B in up to m scans. The code skips empty rows. There are at most a nonempty rows, so the $ka$ term also covers checking the column headers for these rows. Including the result headers gives $O(m+k+ka+mb)$. With dense inputs this bound reaches $O(mnk)$.
+To compute $C_{ij}$, the two pointers visit at most $r_i+c_j$ entries, where $r_i$ counts the entries in row $i$ of A and $c_j$ counts those in column $j$ of B. Each entry of A can be visited up to $k$ times and each entry of B up to $m$ times. The program skips empty rows of A. Since each nonempty row contains at least one entry, A has at most $a$ nonempty rows. Checking all $k$ column headers of B for each of these rows takes at most $ka$ checks. Including the time to create the result headers gives $O(m+k+ka+mb)$. For dense inputs, the running time is $O(mnk)$.
 
 ### Comparing the two representations
 
-The two shared lists in Exercise 6 save p headers and use $O(1+a)$ storage. Writing the entries in row order takes $O(1+a)$ by following `right`. Merging two sorted lists for addition or subtraction takes $O(1+a+b)$. Constructing the column links adds the cost of locating the column tails. With n temporary column pointers, input or copying takes $O(n+a)$, building the transpose takes $O(m+a)$, and building the merged matrix takes $O(n+a+b)$. Assignment must also handle the old list. Keeping its tail allows the whole list to be recycled in one splice.
+Exercise 6 links the same entries in two orders, one by row and one by column. In Figure 4.25, following `right` from node `c` in row 1 takes us straight to node `d` in row 3. Comparing their row indices tells us that row 2 is empty. In my implementation, each row has a header. When the `right` link of `H2` points back to `H2`, I know immediately that I can skip row 2 during multiplication.
 
-The multiple-header representation used here takes $O(p+a)$ space. Figure 4.25 needs one main header, five row and column headers, and six data nodes. These headers make row and column boundaries explicit. For multiplication with the shared lists, the program must record group starts or check the coordinates to identify boundaries. Indexing group starts gives a similar traversal bound for the same dot-product algorithm, plus the cost of building the index. This comparison is analytical. The timings below cover the submitted implementation only.
+The shared lists take $O(1+a)$ space. Printing the matrix takes $O(1+a)$ time because one pass along `right` is enough. My implementation uses $p$ additional headers, so it takes $O(p+a)$ space and $O(m+a)$ time to print the rows. The headers mark the start and end of each row and column during multiplication. To compute the same dot products with shared lists, I would need to record the starting points or compare coordinates as I go to detect row and column changes.
+
+If the shared lists also use an array to track column tails, reading or copying takes $O(n+a)$. The transpose has $m$ columns, so building it takes $O(m+a)$. For addition and subtraction, merging the sorted lists takes $O(1+a+b)$, or $O(n+a+b)$ including the column links. Assignment also recycles the old list. With a pointer to its tail, the entire list can be returned in one step. The timings below cover only the implementation used in this assignment.
 
 ## Testing and Verification
 
@@ -583,9 +581,9 @@ Each `(r,c,v)` below denotes a nonzero entry. The program prints only the dimens
 | File and menu errors | Missing file, then a separate run with an invalid choice and a retry | Exit on file error and allow menu retry | File error returned 1 and menu retry succeeded |
 | Integer limits | `2147483647 + 1` and the sum of two $(-2^{31})^2$ products | Stop the out-of-range operation | Detected the `int` and `long long` limits respectively |
 
-A separate test program generated 1,000 cases with `mt19937` and seed `41243215`. Each of the three dimensions ranged from 0 to 8. Each cell had roughly a one-third chance of receiving a value from −5 through 5. All other cells were zero. I compared addition, subtraction, multiplication, and transpose against dense two-dimensional arrays and checked both double transpose and $(AB)^T=B^TA^T$. All 1,000 cases passed.
+I used the example below to check whether transposing a matrix twice gives back the original. I selected `4` to transpose A, restarted the program, and entered the same A. For B, I entered the transpose from the first run. Choosing `5` produced `(0,0,2)`, `(0,1,3)`, and `(1,1,-1)` in order, exactly matching the original A.
 
-Another test build counted node allocations and releases with optional copy elision disabled. After a warm-up, 2,000 rounds of building, transposing, adding, and assigning the same $100 \times 100$ sparse input needed zero additional nodes. The full instrumented run allocated 452 nodes and released 452 by program exit.
+With the original A and B from the example, I selected `1, 3, 1, 0` in order. The first sum had two nonzero entries and the product had four. Adding again gave just `(0,1,3)` and `(1,0,4)`, the same two entries as before. This checks whether any old entries remain when the same `result` object goes from four entries back to two.
 
 ### Build and run
 
