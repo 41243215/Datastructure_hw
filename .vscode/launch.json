@@ -2,15 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "HW3: Debug main.cpp",
+      "name": "C++23: Debug active file",
       "type": "cppdbg",
       "request": "launch",
-      "program": "${workspaceFolder}/homework3/homework3/src/main.exe",
-      "cwd": "${workspaceFolder}/homework3/homework3/src",
+      "program": "${fileDirname}\\${fileBasenameNoExtension}.exe",
+      "cwd": "${fileDirname}",
       "MIMode": "gdb",
       "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+      "environment": [
+        {
+          "name": "Path",
+          "value": "C:\\msys64\\ucrt64\\bin;${env:Path}"
+        }
+      ],
       "externalConsole": false,
-      "preLaunchTask": "HW3: Build main.cpp"
+      "preLaunchTask": "C++23: Build active file"
     }
   ]
 }

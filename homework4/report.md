@@ -1,0 +1,751 @@
+# 41243215
+
+作業四 Sparse Matrix 稀疏矩陣
+
+## 解題說明
+
+本次作業依照第八題，用課本第 4.9 節的環狀鏈結串列儲存稀疏矩陣，並完成第六題列出的九個函式。程式可以讀寫矩陣、複製、指定、回收節點，也可以做加法、減法、乘法和轉置。
+
+### 資料表示方式
+
+以課本第 217 頁的圖 4.25 為例，這個 $5 \times 4$ 的矩陣有 20 個位置，只有 6 個位置需要資料節點。程式的橫列（row）與直行（column）索引都從 0 開始。
+
+```text
+2 0 0 0
+4 0 0 3
+0 0 0 0
+8 0 0 1
+0 0 6 0
+```
+
+`Triple` 的三個欄位是 `row`、`col`、`value`。以第三個非零項 `(1,3,3)` 為例，前兩個數字是座標，最後的 3 是該位置的值。每個非零項只建立一個節點，橫著走和直著走會經過同一個節點。
+
+| 節點 | 儲存的內容 | 連結方式 |
+| --- | --- | --- |
+| 總表頭 `H` | `triple` 存列數、行數、非零項數，這裡是 `(5,4,6)` | `right` 指向第一個表頭。沒有表頭時指回自己 |
+| 表頭 `H0` 到 `H4` | `head` 為 `true`，使用 `union` 裡的 `next` | `right` 管橫列，`down` 管直行，`next` 連下一個表頭 |
+| 資料節點 | `head` 為 `false`，使用 `union` 裡的 `triple` | `right` 連同列下一項，`down` 連同行下一項，尾端各自連回表頭 |
+
+下面用 `a` 到 `f` 標記六個節點。以 `b` 為例，沿 `right` 走到 `c`，沿 `down` 走到 `d`。第 2 列和第 1 行全為 0，所以對應的指標直接指回表頭。
+
+```text
+a=(0,0,2)    b=(1,0,4)    c=(1,3,3)
+d=(3,0,8)    e=(3,3,1)    f=(4,2,6)
+
+H --right--> H0 --next--> H1 --next--> H2 --next--> H3 --next--> H4 --next--> H
+
+right                     down
+H0 → a → H0               H0 → a → b → d → H0
+H1 → b → c → H1           H1 → H1
+H2 → H2                   H2 → f → H2
+H3 → d → e → H3           H3 → c → e → H3
+H4 → f → H4               H4 → H4  （未使用）
+```
+
+第六題另有一種表示法，所有列共用一條串列，所有行共用另一條串列。用相同的矩陣畫出來如下。`S` 是共用表頭，`D` 另外記錄維度。兩條串列共用同一組資料節點。
+
+```text
+D = (5,4)
+right   S → a → b → c → d → e → f → S
+down    S → a → b → d → c → f → e → S
+```
+
+### 解題策略
+
+1. **建立鏈結**。`Matrix(int rows, int cols)` 建立總表頭與 `max(rows, cols)` 個表頭。`Builder` 記住目前橫列的尾端 `last`，也用 `tail[j]` 記住第 j 行的尾端。每加入一項，先接到橫列，再接到直行。兩個方向都立即接回各自的表頭。
+2. **輸入和輸出**。`operator>>` 每讀一行就檢查座標、順序和值，再加入暫存矩陣。讀完才交換總表頭，所以中途讀錯時原矩陣不變。`operator<<` 依序走訪每個橫列，印出維度和非零項。
+3. **複製與指定**。複製建構子重新建立表頭，再逐項加入新節點。`operator=` 先檢查是否指定給自己，再複製右邊的矩陣並交換總表頭。暫存物件離開函式時，原本的節點就交給解構子回收。
+4. **回收和重用**。解構子先回收總表頭，再把每一列接到共用的可用空間串列 `av`。`GetNode()` 優先取用回收的節點，重設內容和指標。串列空了才使用 `new`。程式結束時由 `Cleanup` 逐一 `delete`。
+5. **加法和減法**。`Combine()` 同時走訪兩個矩陣的同一列，先處理行索引較小的項。索引相同就一起計算，結果為 0 時略過。減法遇到只有 B 有值的位置，也要將該項變號。
+6. **乘法**。對 $C_{ij}$，從 A 的第 i 列沿 `right` 走，從 B 的第 j 行沿 `down` 走。比較 A 的行索引和 B 的列索引，較小的一邊往前移動。相等時把兩個值相乘並累加，兩邊一起前進。
+7. **轉置**。按照原矩陣的直行順序走訪，每一行從上往下讀。原本的 `(row, col, value)` 變成 `(col, row, value)`，順序剛好符合新矩陣的橫列順序。
+
+### 輸入與操作方式
+
+第一行輸入 `rows cols`，之後每行一組 `row col value`。列索引遞增，同一列的行索引嚴格遞增。維度可以是 0，值可正可負，但不能輸入 0、重複座標或超出範圍的座標。
+
+- 用檔案輸入時，一個檔案放一個矩陣，最後一筆後面可以直接結束檔案。
+- 用鍵盤連續輸入 A、B 時，每個矩陣最後多按一次 Enter，用空白行隔開。全零矩陣只要輸入維度再留一個空白行。
+- 也可以用課本的 `rows cols terms` 格式，接著輸入剛好 `terms` 筆資料。這種格式不必留空白行。`2 3 0` 就代表一個 $2 \times 3$ 的全零矩陣。
+
+| 選項 | 功能 | 尺寸條件 |
+| --- | --- | --- |
+| `1`、`2` | A + B、A − B | 兩邊列數相同，行數也相同 |
+| `3` | A × B | A 的行數等於 B 的列數 |
+| `4`、`5` | 分別計算 A、B 的轉置 | 任意矩形矩陣 |
+| `0` | 結束程式 | 無 |
+
+選單輸入錯誤、運算維度不符或數值超出範圍時，會顯示提示並回到選單。第一次讀取 A 或 B 就失敗時，程式回傳 1。
+
+## 程式實作
+
+| 檔案 | 用途 |
+| --- | --- |
+| [src/Matrix.h](src/Matrix.h) | 定義 `Triple`、`MatrixNode`、`Matrix`，處理串接、輸入輸出、記憶體管理及運算 |
+| [src/main.cpp](src/main.cpp) | 處理鍵盤與檔案輸入、選單、運算結果及計時 |
+
+節點和解構子參考課本 `Fundamentals of Data Structures in C++` 第 219、221、222 頁的 Program 4.29 至 4.31。課本建表時暫用 `next` 記錄行尾。本程式另外用 `tail` 記錄行尾，讓 `next` 從頭到尾都能走訪表頭。即使讀到一半發生錯誤，暫存矩陣的解構子也能按列回收已經接好的節點。
+
+指定運算子會更改左邊的矩陣，所以函式最後沒有加 `const`。右邊的參數使用 `const Matrix&`，並回傳 `Matrix&`，可連續指定。加減法的合併觀念、先複製再交換的做法和選單計時方式沿用作業三。
+
+### Matrix.h
+
+```cpp
+#ifndef MATRIX_H
+#define MATRIX_H
+
+#include <algorithm>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+using namespace std;
+
+struct Triple{
+    int row, col, value;
+};
+
+class Matrix;
+
+class MatrixNode{
+    friend class Matrix;
+    friend istream& operator>>(istream&, Matrix&);
+    friend ostream& operator<<(ostream&, const Matrix&);
+
+private:
+    MatrixNode *down, *right;
+    bool head;
+    union{
+        MatrixNode *next;
+        Triple triple;
+    };
+
+    MatrixNode(bool b, Triple t){
+        Reset(b, t);
+    }
+
+    void Reset(bool b, Triple t){
+        head = b;
+        right = down = this;
+        if(head)
+            next = this;
+        else
+            triple = t;
+    }
+};
+
+class Matrix{
+    friend istream& operator>>(istream&, Matrix&);
+    friend ostream& operator<<(ostream&, const Matrix&);
+
+public:
+    Matrix();
+    Matrix(const Matrix& a);
+    Matrix& operator=(const Matrix& a);
+    ~Matrix();
+
+    Matrix operator+(const Matrix& b) const;
+    Matrix operator-(const Matrix& b) const;
+    Matrix operator*(const Matrix& b) const;
+    Matrix Transpose() const;
+
+private:
+    MatrixNode *headnode = nullptr;
+    inline static MatrixNode *av = nullptr;
+
+    struct Cleanup{
+        ~Cleanup(){
+            while(av){
+                MatrixNode *old = av;
+                av = av->right;
+                delete old;
+            }
+        }
+    };
+
+    static MatrixNode* GetNode(bool head, Triple t = {}){
+        static Cleanup cleanup;
+        if(!av)
+            return new MatrixNode(head, t);
+        MatrixNode *node = av;
+        av = av->right;
+        node->Reset(head, t);
+        return node;
+    }
+
+    int Rows() const{ return headnode->triple.row; }
+    int Cols() const{ return headnode->triple.col; }
+
+    Matrix(int rows, int cols);
+    class Builder;
+    Matrix Combine(const Matrix& b, int sign) const;
+};
+
+// 總表頭 H 存維度與非零項數，空矩陣的 H 指回自己。
+inline Matrix::Matrix(){
+    headnode = GetNode(false);
+}
+
+inline Matrix::Matrix(int rows, int cols) : Matrix(){
+    headnode->triple = {rows, cols, 0};
+    MatrixNode *last = nullptr;
+    int p = max(rows, cols);
+    for(int i = 0; i < p; i++){
+        MatrixNode *h = GetNode(true);
+        h->next = headnode;
+        if(i == 0)
+            headnode->right = h;
+        else
+            last->next = h;
+        last = h;
+    }
+}
+
+// 只用於依序建立新矩陣。next 始終連接表頭，另用陣列記住各直行尾端。
+class Matrix::Builder{
+private:
+    MatrixNode *root, *rowHead, *last;
+    MatrixNode **tail;
+    int currentRow = 0;
+
+public:
+    explicit Builder(Matrix& m){
+        root = m.headnode;
+        rowHead = last = root->right;
+        tail = new MatrixNode*[m.Cols()];
+        MatrixNode *h = rowHead;
+        for(int i = 0; i < m.Cols(); i++){
+            tail[i] = h;
+            h = h->next;
+        }
+    }
+
+    Builder(const Builder&) = delete;
+    Builder& operator=(const Builder&) = delete;
+    ~Builder(){ delete[] tail; }
+
+    void Append(int row, int col, long long value){
+        if(value == 0)
+            return;
+        if(value < -2147483648LL || value > 2147483647LL ||
+           root->triple.value == 2147483647)
+            throw "超出 int 範圍";
+
+        while(currentRow < row){
+            rowHead = rowHead->next;
+            last = rowHead;
+            currentRow++;
+        }
+
+        MatrixNode *node = GetNode(false, {row, col, static_cast<int>(value)});
+        node->right = rowHead;
+        last->right = node;
+        last = node;
+
+        // 原本的尾端指回直行表頭，新節點接手這個連結。
+        node->down = tail[col]->down;
+        tail[col]->down = node;
+        tail[col] = node;
+        root->triple.value++;
+    }
+};
+
+inline Matrix::~Matrix(){
+    if(!headnode) return;
+    MatrixNode *x = headnode->right;
+    headnode->right = av;
+    av = headnode;
+    while(x != headnode){
+        MatrixNode *y = x->right;
+        x->right = av;
+        av = y;
+        x = x->next;
+    }
+    headnode = nullptr;
+}
+
+inline Matrix::Matrix(const Matrix& a) : Matrix(a.Rows(), a.Cols()){
+    Builder build(*this);
+    const MatrixNode *h = a.headnode->right;
+    for(int i = 0; i < a.Rows(); i++){
+        for(const MatrixNode *x = h->right; x != h; x = x->right)
+            build.Append(i, x->triple.col, x->triple.value);
+        h = h->next;
+    }
+}
+
+inline Matrix& Matrix::operator=(const Matrix& a){
+    if(this != &a){
+        Matrix temp(a);
+        swap(headnode, temp.headnode);
+    }
+    return *this;
+}
+
+inline istream& operator>>(istream& is, Matrix& matrix){
+    string line, extra;
+    if(!getline(is >> ws, line))
+        return is;
+
+    istringstream first(line);
+    int rows, cols, count = -1;
+    if(!(first >> rows >> cols) || rows < 0 || cols < 0){
+        is.setstate(ios::failbit);
+        return is;
+    }
+    // 題目只給維度，課本另給項數。兩種格式都能讀入。
+    first >> ws;
+    if(!first.eof() && (!(first >> count) || count < 0 ||
+                        count > 1LL * rows * cols || (first >> extra))){
+        is.setstate(ios::failbit);
+        return is;
+    }
+
+    Matrix temp(rows, cols);
+    Matrix::Builder build(temp);
+    int prevRow = -1, prevCol = -1;
+    while(count < 0 || temp.headnode->triple.value < count){
+        if(is.eof() || is.peek() == istream::traits_type::eof()){
+            if(count >= 0)
+                is.setstate(ios::failbit);
+            break;
+        }
+        if(!getline(is, line))
+            return is;
+
+        istringstream input(line);
+        input >> ws;
+        if(input.eof() && count < 0)
+            break;
+
+        Triple t;
+        if(!(input >> t.row >> t.col >> t.value) || (input >> extra) ||
+           t.row < 0 || t.row >= rows || t.col < 0 || t.col >= cols ||
+           t.value == 0 || t.row < prevRow ||
+           (t.row == prevRow && t.col <= prevCol)){
+            is.setstate(ios::failbit);
+            return is;
+        }
+        build.Append(t.row, t.col, t.value);
+        prevRow = t.row;
+        prevCol = t.col;
+    }
+    if(is)
+        swap(matrix.headnode, temp.headnode);
+    return is;
+}
+
+inline ostream& operator<<(ostream& os, const Matrix& matrix){
+    os << matrix.Rows() << ' ' << matrix.Cols() << '\n';
+    const MatrixNode *h = matrix.headnode->right;
+    for(int i = 0; i < matrix.Rows(); i++){
+        for(const MatrixNode *x = h->right; x != h; x = x->right){
+            const Triple& t = x->triple;
+            os << t.row << ' ' << t.col << ' ' << t.value << '\n';
+        }
+        h = h->next;
+    }
+    return os;
+}
+
+inline Matrix Matrix::Combine(const Matrix& b, int sign) const{
+    if(Rows() != b.Rows() || Cols() != b.Cols())
+        throw "加減法需要相同的列數和行數";
+
+    Matrix result(Rows(), Cols());
+    Builder build(result);
+    const MatrixNode *ha = headnode->right, *hb = b.headnode->right;
+    for(int i = 0; i < Rows(); i++){
+        const MatrixNode *x = ha->right, *y = hb->right;
+        while(x != ha || y != hb){
+            if(y == hb || (x != ha && x->triple.col < y->triple.col)){
+                build.Append(i, x->triple.col, x->triple.value);
+                x = x->right;
+            }
+            else if(x == ha || y->triple.col < x->triple.col){
+                build.Append(i, y->triple.col, 1LL * sign * y->triple.value);
+                y = y->right;
+            }
+            else{
+                long long value = x->triple.value + 1LL * sign * y->triple.value;
+                build.Append(i, x->triple.col, value);
+                x = x->right;
+                y = y->right;
+            }
+        }
+        ha = ha->next;
+        hb = hb->next;
+    }
+    return result;
+}
+
+inline Matrix Matrix::operator+(const Matrix& b) const{
+    return Combine(b, 1);
+}
+
+inline Matrix Matrix::operator-(const Matrix& b) const{
+    return Combine(b, -1);
+}
+
+inline Matrix Matrix::operator*(const Matrix& b) const{
+    if(Cols() != b.Rows())
+        throw "乘法需要 A 的行數等於 B 的列數";
+
+    Matrix result(Rows(), b.Cols());
+    Builder build(result);
+    const MatrixNode *row = headnode->right;
+    for(int i = 0; i < Rows(); i++, row = row->next){
+        if(row->right == row)
+            continue;
+        const MatrixNode *col = b.headnode->right;
+        for(int j = 0; j < b.Cols(); j++, col = col->next){
+            const MatrixNode *x = row->right, *y = col->down;
+            long long sum = 0;
+            while(x != row && y != col){
+                if(x->triple.col < y->triple.row)
+                    x = x->right;
+                else if(x->triple.col > y->triple.row)
+                    y = y->down;
+                else{
+                    long long product = 1LL * x->triple.value * y->triple.value;
+                    constexpr long long limit = 9223372036854775807LL;
+                    if((product > 0 && sum > limit - product) ||
+                       (product < 0 && sum < -limit - 1 - product))
+                        throw "乘積累加超出 long long 範圍";
+                    sum += product;
+                    x = x->right;
+                    y = y->down;
+                }
+            }
+            build.Append(i, j, sum);
+        }
+    }
+    return result;
+}
+
+inline Matrix Matrix::Transpose() const{
+    Matrix result(Cols(), Rows());
+    Builder build(result);
+    const MatrixNode *col = headnode->right;
+    for(int j = 0; j < Cols(); j++){
+        for(const MatrixNode *x = col->down; x != col; x = x->down)
+            build.Append(j, x->triple.row, x->triple.value);
+        col = col->next;
+    }
+    return result;
+}
+
+#endif
+```
+
+### main.cpp
+
+```cpp
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <chrono>
+#include "Matrix.h"
+
+using namespace std;
+
+int main(int argc, char* argv[]){
+    Matrix a, b, result;
+
+    if(argc == 3){
+        ifstream fileA(argv[1]), fileB(argv[2]);
+        if(!(fileA >> a) || !(fileB >> b)){
+            cerr << "矩陣檔案開啟或輸入錯誤\n";
+            return 1;
+        }
+    }
+    else if(argc == 1){
+        cout << "第一行輸入列數、行數，可再加非零項數。\n"
+             << "接著每行輸入 row col value，索引從 0 開始。\n"
+             << "未指定項數時，請用空白行結束每個矩陣。\n";
+        cout << "輸入 A\n";
+        if(!(cin >> a)){
+            cerr << "A 輸入錯誤\n";
+            return 1;
+        }
+        cout << "輸入 B\n";
+        if(!(cin >> b)){
+            cerr << "B 輸入錯誤\n";
+            return 1;
+        }
+    }
+    else{
+        cerr << "用法：main.exe 或 main.exe A.txt B.txt\n";
+        return 1;
+    }
+
+    cout << "A =\n" << a << "B =\n" << b;
+
+    while(true){
+        cout << "\n1. A + B\n2. A - B\n3. A * B\n"
+             << "4. A 轉置\n5. B 轉置\n0. 退出\n輸入： ";
+        string choice;
+        if(!(cin >> choice) || choice == "0")
+            break;
+        if(choice.size() != 1 || choice[0] < '1' || choice[0] > '5'){
+            cout << "請輸入 0 到 5\n";
+            continue;
+        }
+
+        string labels[] = {"A + B", "A - B", "A * B", "A^T", "B^T"};
+        int op = choice[0] - '0';
+        int repeat = (op == 3) ? 100 : 2000;
+        try{
+            auto start = chrono::steady_clock::now();
+            for(int i = 0; i < repeat; i++){
+                if(op == 1)
+                    result = a + b;
+                else if(op == 2)
+                    result = a - b;
+                else if(op == 3)
+                    result = a * b;
+                else if(op == 4)
+                    result = a.Transpose();
+                else
+                    result = b.Transpose();
+
+                // 大矩陣耗時較久，不必為計時一直重做。
+                if(chrono::steady_clock::now() - start >= chrono::milliseconds(250)){
+                    repeat = i + 1;
+                    break;
+                }
+            }
+            auto end = chrono::steady_clock::now();
+            chrono::duration<double, micro> elapsed = end - start;
+
+            cout << labels[op - 1] << " =\n" << result;
+            cout << "重複執行：" << repeat << " 次\n";
+            cout << "平均耗時：" << elapsed.count() / repeat << " 微秒\n";
+        }
+        catch(const char* message){
+            cout << message << '\n';
+        }
+    }
+    return 0;
+}
+```
+
+## 效能分析
+
+設 $A$ 有 $m$ 列、$n$ 行及 $a$ 個非零項，$p=\max(m,n)$。B 有 $b$ 個非零項，乘法時 B 的大小為 $n \times k$。用 $z$ 表示結果非零項數，$q$ 表示被取代的舊矩陣的表頭數，不含總表頭。表中計入新結果和暫存陣列，省略固定大小的總表頭。單一數值的讀寫及運算視為固定成本。
+
+| 函式或操作 | 時間複雜度 | 額外空間複雜度 | 原因 |
+| --- | --- | --- | --- |
+| 預設建構、`GetNode()`、`Reset()` | $O(1)$ | $O(1)$ | 只處理一個節點 |
+| 建立指定尺寸的矩陣 | $O(p)$ | $O(p)$ | 建立 p 個表頭 |
+| `operator>>` | $O(p+a+q)$ | $O(p+a)$ | 依序讀入並串接，成功後回收舊矩陣 |
+| `operator<<` | $O(m+a)$ | $O(1)$ | 逐列輸出，只保存走訪指標 |
+| 複製建構子 | $O(p+a)$ | $O(p+a)$ | 每個表頭與非零項都有獨立節點 |
+| `operator=` | $O(p+a+q)$ | $O(p+a)$ | 複製來源並回收舊內容。自我指定為 $O(1)$ |
+| `~Matrix()` | $O(p)$ | $O(1)$ | 每個表頭只處理一次 |
+| `operator+`、`operator-` | $O(p+a+b)$ | $O(p+z)$ | 依序合併，$z\leq a+b$ |
+| `operator*` | $O(m+k+ka+mb)$ | $O(m+k+z)$ | 比較非空橫列和各直行的索引 |
+| `Transpose()` | $O(p+a)$ | $O(p+a)$ | 逐行讀取，依序寫入新的橫列 |
+| 程式結束時的 `Cleanup` | $O(f)$ | $O(1)$ | 最後釋放可用串列剩下的 f 個節點 |
+
+### 加減法與乘法分析
+
+加減法每比較一次就至少有一個指標前進。某一邊先走完，另一邊只要把剩下的項處理完，所以走訪的資料節點最多為 $a+b$。建立表頭和跨過空列的時間也要算進去。
+
+乘法中，假設 A 的第 i 列有 $r_i$ 項，B 的第 j 行有 $c_j$ 項。計算一個位置最多走過 $r_i+c_j$ 項。A 中的每一項最多參與 k 次走訪，B 中的每一項最多參與 m 次走訪。空列會直接跳過，而非空列的數量不會超過 a，所以檢查直行的成本也包含在 $ka$ 中。再加上建立結果表頭的成本，得到 $O(m+k+ka+mb)$。兩邊都很密集時，上界會達到 $O(mnk)$。
+
+### 兩種串列表示法的比較
+
+第六題的兩條共用串列省掉了 p 個表頭，儲存量為 $O(1+a)$。逐列輸出可沿 `right` 走一圈，為 $O(1+a)$。若維持排序，加減法可以合併兩條依座標排序的串列，為 $O(1+a+b)$。若要同時建好直行連結，還要計入找行尾的成本。例如用 n 個暫存行尾指標，建表或複製需要 $O(n+a)$，轉置建表需要 $O(m+a)$，合併後建表共需 $O(n+a+b)$。指定還需處理舊資料，若另記尾端，可把整條舊串列一次接回可用串列。
+
+本次採用的多表頭方式儲存量為 $O(p+a)$。圖 4.25 需要 1 個總表頭、5 個表頭和 6 個資料節點。多了表頭，但可以直接確認某一列或某一行是否結束。用共用串列做乘法時，要另外記住每組的起點或比較座標確認換列、換行。若先建立起點索引，再做相同的兩指標內積，走訪上界相近，另有建立索引的成本。以上為結構分析，實測只針對本次實作。
+
+## 測試與驗證
+
+### 測試案例
+
+下表內的 `(r,c,v)` 代表一個非零項。全零矩陣輸出時只保留維度。
+
+| 測試案例 | 操作或輸入 | 預期結果 | 實際結果 |
+| --- | --- | --- | --- |
+| 加法抵消 | 下方範例選 `1` | 兩個對角位置都抵消 | 只剩 `(0,1,3)`、`(1,0,4)` |
+| 減法的右側獨有項 | 下方範例選 `2` | B 的 `(1,0,4)` 變號 | 該位置為 `-4`，共四項 |
+| 乘法累加 | 下方範例選 `3` | 左上角是 $2(-2)+3(4)=8$ | 四項依序為 `8,3,-4,-1` |
+| 非方陣轉置 | 圖 4.25 的矩陣轉置 | $4 \times 5$，原本空的第 1 行變成空列 | 依序輸出 `(0,0,2) (0,1,4) (0,3,8) (2,4,6) (3,1,3) (3,3,1)` |
+| 乘積為零 | `[1,-1]` 乘上直行 `[3,3]` | 兩項抵消 | 只輸出 `1 1` |
+| 零維度 | $3 \times 0$ 乘 $0 \times 4$，另測 $0 \times 0$ | 保留結果維度 | 分別只輸出 `3 4`、`0 0` |
+| 複製與指定 | 將圖 4.25 複製兩份，原物件改讀 `1 1` 和 `0 0 7` | 副本不跟著改變 | 原物件只剩 7，兩份副本仍有六項 |
+| 自我指定 | `a = a` | 內容不變 | 指定前後的輸出完全相同 |
+| 無效輸入 | 負維度、越界、零值、重複或逆序、缺欄、項數不足等 | 讀取失敗且不改動舊值 | 24 組皆符合 |
+| 尺寸錯誤 | $2 \times 3$ 和 $3 \times 2$ 先加減再相乘 | 拒絕加減，仍可乘 | 提示兩次後算出 `(0,0,5) (1,1,-6)` |
+| 檔案與選單 | 找不到輸入檔，另測無效選項後重選 | 檔案錯誤結束，選單可以重試 | 檔案錯誤回傳 1，選單重選成功 |
+| 整數範圍 | `2147483647 + 1` 及兩個 $(-2^{31})^2$ 累加 | 停止超出範圍的運算 | 分別偵測到 `int` 和 `long long` 溢位風險 |
+
+另外用獨立測試程式，以 `mt19937` 和種子 `41243215` 產生 1,000 組資料。三個維度各取 0 到 8，每格約有三分之一的機會從 −5 到 5 選值，其餘設為 0。用一般二維陣列計算加、減、乘和轉置，逐項比對稀疏矩陣的輸出，也檢查兩次轉置及 $(AB)^T=B^TA^T$。1,000 組全部通過。
+
+另在測試副本中加入節點建立和釋放計數，並關閉可選的複製省略。暖機後對同一組 $100 \times 100$ 的稀疏資料重複建表、轉置、相加和指定 2,000 輪，額外配置 0 個節點。這次完整測試累計配置 452 個節點，結束時也釋放了 452 個。
+
+### 編譯與執行指令
+
+在 `homework4/src` 內用 PowerShell 編譯，直接執行即可從鍵盤輸入。
+
+```powershell
+g++ -std=c++23 -Wall -Wextra main.cpp -o main.exe
+.\main.exe
+```
+
+若有兩個矩陣檔案，也可以執行 `.\main.exe A.txt B.txt`，然後從鍵盤選擇運算。上述尺寸錯誤測試的 A 檔為 `2 3`，資料為 `(0,0,2) (0,2,3) (1,1,-1)`。B 檔為 `3 2`，資料為 `(0,0,4) (1,1,6) (2,0,-1)`。存檔時每個三元組各佔一行，數字以空白隔開。
+
+以下是鍵盤模式的範例輸入。兩個矩陣後面各有一個空白行，接著依序選擇五個運算，最後選 0。
+
+```text
+2 2
+0 0 2
+0 1 3
+1 1 -1
+
+2 2
+0 0 -2
+1 0 4
+1 1 1
+
+1
+2
+3
+4
+5
+0
+```
+
+以下是將範例輸入導入程式後擷取的完整輸出，使用下方的最佳化編譯設定。每次執行的耗時可能不同。
+
+```text
+第一行輸入列數、行數，可再加非零項數。
+接著每行輸入 row col value，索引從 0 開始。
+未指定項數時，請用空白行結束每個矩陣。
+輸入 A
+輸入 B
+A =
+2 2
+0 0 2
+0 1 3
+1 1 -1
+B =
+2 2
+0 0 -2
+1 0 4
+1 1 1
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入： A + B =
+2 2
+0 1 3
+1 0 4
+重複執行：2000 次
+平均耗時：0.1019 微秒
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入： A - B =
+2 2
+0 0 4
+0 1 3
+1 0 -4
+1 1 -2
+重複執行：2000 次
+平均耗時：0.1081 微秒
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入： A * B =
+2 2
+0 0 8
+0 1 3
+1 0 -4
+1 1 -1
+重複執行：100 次
+平均耗時：0.117 微秒
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入： A^T =
+2 2
+0 0 2
+1 0 3
+1 1 -1
+重複執行：2000 次
+平均耗時：0.1053 微秒
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入： B^T =
+2 2
+0 0 -2
+0 1 4
+1 1 1
+重複執行：2000 次
+平均耗時：0.1013 微秒
+
+1. A + B
+2. A - B
+3. A * B
+4. A 轉置
+5. B 轉置
+0. 退出
+輸入：
+```
+
+### 效能量測
+
+量測環境為 Windows 組建 10.0.26300.0、Intel Core i9-12900H、MSYS2 g++ 16.1.0。量測使用以下指令。
+
+```powershell
+g++ -std=c++23 -O2 -Wall -Wextra main.cpp -o main.exe
+.\main.exe
+```
+
+這次沿用作業三的 `chrono::steady_clock`。加法、減法與轉置各重複 2,000 次，乘法重複 100 次。每次完成運算後都檢查經過的時間，若累計已達 250 毫秒就停止重複，改用實際次數計算平均。計時包含運算、結果指定、舊節點回收和時間檢查，輸入和畫面輸出不計入。
+
+每組 A、B 都是 $n\times n$，每列各有兩項。A 在第 i 列的第 i 行放 2，在第 $(i+1)\bmod n$ 行放 1。B 的對角線放 −2，在第 $(i+2)\bmod n$ 行放 3。每列按照行索引由小到大輸入。每個尺寸各啟動程式 5 次，依序選 `1, 2, 3, 4, 0`。本次每組都跑完指定次數，表中為五次平均，單位為微秒／次。
+
+| n | 每個矩陣的非零項數 | 加法 | 減法 | 乘法 | A 轉置 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 20 | 0.364 | 0.367 | 0.696 | 0.279 |
+| 20 | 40 | 0.554 | 0.611 | 1.762 | 0.485 |
+| 40 | 80 | 1.192 | 1.558 | 5.822 | 1.162 |
+| 80 | 160 | 3.139 | 3.566 | 18.246 | 3.080 |
+
+矩陣邊長從 10 增加到 80，非零項數從 20 增加到 160。這組資料的加法會消掉整條對角線，只留下 $2n$ 項，減法則留下 $3n$ 項。乘法雖然每列只有兩項，仍然會逐一查看 B 的每一行，因此增加得比轉置明顯。這些數值只代表本次輸入及量測環境。
+
+## 申論及開發報告
+
+作業三的多項式只要沿著一個方向走，就能照指數大小合併。這次矩陣還需要直著找資料。我用圖 4.25 的 `(1,0,4)` 來看這件事。從它往右走會遇到同一列的 3，往下走則會遇到同一行的 8。兩條路都從同一個節點出發，所以建立節點時，兩個方向的連結都要處理。
+
+在做乘法時，我覺得最需要注意的是座標。假設 A 的一列是 `[2,0,3]`，B 的一行從上到下是 `[4,6,0]`。兩邊存下來的值分別是 2、3 和 4、6。如果直接把第二個非零項相乘，就會多算 $3\times6$。比較索引後會發現，3 在位置 2，6 在位置 1，只有位置 0 可以相乘，所以這個位置的答案是 8。
+
+原先串接表頭的迴圈寫成 `for(int i; ... )`，沒有給 i 初值。如果它沒有從 0 開始，前面的表頭就可能漏接。現在建立表頭時就把 `next` 接好，另用行尾陣列處理 `down`，空列、空行也都能從自己的表頭開始和結束。
+
+這次也補上作業三沒有使用的可用空間串列。例如 `H0 → 5 → 8 → H0`，先記住 5，再讓 `H0` 往右接到舊的 `av`，最後把 `av` 移到 5，就得到 `5 → 8 → H0 → 舊 av`。因為每個非零項都已經出現在某一列，再沿直行回收一次就會重複。這也是解構子只需要處理各列的原因。
+
+目前的限制是輸入要先排好，而且回收的節點會保留到再次使用或程式結束。若矩陣曾經很大，之後即使只處理小矩陣，仍會保留之前的記憶體。若矩陣幾乎每個位置都有值，每個節點多出的指標和座標也會增加空間成本。數值使用 32 位元整數，乘法用 64 位元整數累加，中途超出範圍就停止該次運算。
